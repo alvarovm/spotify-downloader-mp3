@@ -83,6 +83,30 @@ SPONSOR_BLOCK_CATEGORIES = {
 logger = logging.getLogger(__name__)
 
 
+def find_downloaded_file(
+    temp_folder: Path, download_info: Dict, requested_format: str
+) -> Path:
+    """Resolve the actual downloaded temp file instead of trusting metadata alone."""
+    download_id = str(download_info["id"])
+
+    requested_extension = f".{requested_format.lower().lstrip('.')}"
+    candidates = sorted(
+        (
+            candidate
+            for candidate in temp_folder.glob(f"{download_id}.*")
+            if candidate.is_file()
+        ),
+        key=lambda candidate: candidate.suffix.lower() != requested_extension,
+    )
+
+    if candidates:
+        return candidates[0]
+
+    final_extension = download_info.get("final_ext")
+    fallback_extension = final_extension or download_info["ext"]
+    return temp_folder / f"{download_id}.{fallback_extension}"
+
+
 class DownloaderError(Exception):
     """
     Base class for all exceptions related to downloaders.
@@ -732,8 +756,10 @@ class Downloader:
                     f"yt-dlp failed to get metadata for: {song.name} - {song.artist}"
                 )
 
-            temp_file = Path(
-                temp_folder / f"{download_info['id']}.{download_info['ext']}"
+            temp_file = find_downloaded_file(
+                temp_folder=temp_folder,
+                download_info=download_info,
+                requested_format=self.settings["format"],
             )
 
             # Copy the downloaded file to the output file
